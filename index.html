@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2026 부산대 직무연수 안내</title>
+  <meta name="description" content="부산대학교 교직원을 위한 2026년 직무연수 과정을 한눈에 확인하고 신청하세요." />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead__inner">
+      <p class="masthead__eyebrow">Pusan National University · 2026</p>
+      <h1 class="masthead__title">2026 부산대 직무연수 안내</h1>
+      <p class="masthead__intro">부산대학교 교직원을 위한 2026년 직무연수 과정을 한눈에 확인하고 신청하세요. 분야·이수구분·대상·교육방식으로 나에게 맞는 연수를 찾아보세요.</p>
+      <p class="masthead__stat"><b id="stat-total">–</b><span>개 연수 과정</span></p>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="wrap toolbar__inner">
+      <div class="searchrow">
+        <label class="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="search" type="search" placeholder="과정명·과정코드로 검색" aria-label="과정 검색" />
+        </label>
+        <span class="result-count" id="result-count" aria-live="polite"></span>
+        <button class="btn-reset" id="reset" type="button" hidden>필터 초기화</button>
+      </div>
+      <div class="filters" id="filters"><!-- 필터 그룹 자동 생성 --></div>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <div id="status" class="status"><div class="spinner"></div>연수 정보를 불러오는 중…</div>
+    <div id="results"></div>
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap site-foot__inner">
+      <span>문의: 부산대학교 인재개발원 051-510-1231</span>
+      <span>데이터 출처: 부산대학교 직무연수 안내 시트 · 실시간 연동</span>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+  (function () {
+    const FILTER_KEYS = [
+      { key: "분야", label: "분야" },
+      { key: "이수구분", label: "이수구분", order: ORDER_이수 },
+      { key: "대상", label: "대상" },
+      { key: "교육방식", label: "교육방식" },
+    ];
+
+    let ALL = [];
+    let FIELD_ORDER = [];
+    const state = { search: "", filters: {} };
+    FILTER_KEYS.forEach((f) => (state.filters[f.key] = new Set()));
+
+    const $ = (id) => document.getElementById(id);
+
+    function buildFilters() {
+      const host = $("filters");
+      host.innerHTML = "";
+      FILTER_KEYS.forEach((f) => {
+        const values = distinctValues(ALL, f.key, f.order);
+        const group = document.createElement("div");
+        group.className = "filter-group";
+        group.innerHTML =
+          '<span class="filter-group__label">' + esc(f.label) + "</span>";
+        const chips = document.createElement("div");
+        chips.className = "chips";
+        values.forEach((v) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "chip";
+          b.textContent = v;
+          b.setAttribute("aria-pressed", "false");
+          b.addEventListener("click", () => {
+            const set = state.filters[f.key];
+            if (set.has(v)) set.delete(v); else set.add(v);
+            b.setAttribute("aria-pressed", set.has(v) ? "true" : "false");
+            render();
+          });
+          chips.appendChild(b);
+        });
+        group.appendChild(chips);
+        host.appendChild(group);
+      });
+    }
+
+    function matches(c) {
+      if (state.search) {
+        const q = state.search.toLowerCase();
+        const hay = (c["과정명"] + " " + c["한줄소개"] + " " + c["과정코드"]).toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      for (const f of FILTER_KEYS) {
+        const set = state.filters[f.key];
+        if (set.size && !set.has(c[f.key])) return false;
+      }
+      return true;
+    }
+
+    function anyFilterActive() {
+      return state.search || FILTER_KEYS.some((f) => state.filters[f.key].size);
+    }
+
+    function cardHTML(c) {
+      const badge = c["이수구분"]
+        ? '<span class="badge ' + badgeClass(c["이수구분"]) + '">' + esc(c["이수구분"]) + "</span>"
+        : "";
+      return (
+        '<a class="card" href="detail.html?code=' + encodeURIComponent(c["과정코드"]) +
+        '" style="--cat:' + fieldColor(c["분야"]) + '">' +
+          '<div class="card__body">' +
+            '<div class="card__top"><span class="card__code mono">' + esc(c["과정코드"]) + "</span>" + badge + "</div>" +
+            '<h3 class="card__title">' + esc(c["과정명"]) + "</h3>" +
+            '<p class="card__desc">' + esc(c["한줄소개"]) + "</p>" +
+            '<div class="card__meta">' +
+              "<span>" + esc(c["대상"]) + '</span><span class="dot">·</span>' +
+              "<span>" + esc(c["교육방식"]) + '</span><span class="dot">·</span>' +
+              '<span class="hours">' + esc(c["교육시간"]) + "</span>" +
+            "</div>" +
+          "</div>" +
+        "</a>"
+      );
+    }
+
+    function render() {
+      const list = ALL.filter(matches);
+      $("result-count").textContent = list.length + "개 과정";
+      $("reset").hidden = !anyFilterActive();
+
+      const results = $("results");
+      if (!list.length) {
+        results.innerHTML =
+          '<div class="empty"><h2>조건에 맞는 과정이 없습니다</h2><p>검색어나 필터를 조정해 보세요.</p></div>';
+        return;
+      }
+      // 분야별 그룹핑 (데이터 등장 순서 유지)
+      const groups = new Map();
+      FIELD_ORDER.forEach((f) => { if (list.some((c) => c["분야"] === f)) groups.set(f, []); });
+      list.forEach((c) => {
+        if (!groups.has(c["분야"])) groups.set(c["분야"], []);
+        groups.get(c["분야"]).push(c);
+      });
+      let html = "";
+      for (const [field, items] of groups) {
+        if (!items.length) continue;
+        html +=
+          '<section class="group" style="--cat:' + fieldColor(field) + '">' +
+            '<div class="group__head"><h2 class="group__title">' + esc(field) +
+            '</h2><span class="group__count mono">' + items.length + "</span></div>" +
+            '<div class="grid">' + items.map(cardHTML).join("") + "</div>" +
+          "</section>";
+      }
+      results.innerHTML = html;
+    }
+
+    // 검색 디바운스
+    let t;
+    document.addEventListener("input", (e) => {
+      if (e.target.id !== "search") return;
+      clearTimeout(t);
+      t = setTimeout(() => { state.search = e.target.value.trim(); render(); }, 150);
+    });
+    $("reset").addEventListener("click", () => {
+      state.search = "";
+      $("search").value = "";
+      FILTER_KEYS.forEach((f) => state.filters[f.key].clear());
+      document.querySelectorAll(".chip[aria-pressed='true']").forEach((b) => b.setAttribute("aria-pressed", "false"));
+      render();
+    });
+
+    async function init() {
+      try {
+        ALL = await loadCourses();
+        FIELD_ORDER = distinctValues(ALL, "분야");
+        $("stat-total").textContent = ALL.length;
+        $("status").style.display = "none";
+        buildFilters();
+        render();
+      } catch (err) {
+        $("status").className = "status status--error";
+        $("status").innerHTML = "연수 정보를 불러오지 못했습니다.<br>잠시 후 새로고침해 주세요.<br><small>" + esc(err.message) + "</small>";
+      }
+    }
+    init();
+  })();
+  </script>
+</body>
+</html>

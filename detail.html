@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>연수 상세 · 2026 부산대 직무연수 안내</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead__inner" style="padding:22px 0 20px">
+      <p class="masthead__eyebrow">Pusan National University · 2026</p>
+      <a class="masthead__title" href="index.html" style="font-size:clamp(20px,3vw,26px);display:inline-block">2026 부산대 직무연수 안내</a>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <a class="backlink" href="index.html">← 전체 연수 목록</a>
+  </div>
+
+  <main class="wrap detail">
+    <div id="status" class="status"><div class="spinner"></div>연수 정보를 불러오는 중…</div>
+    <article id="detail" hidden></article>
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap site-foot__inner">
+      <span>문의: 부산대학교 인재개발원 051-510-1231</span>
+      <span>데이터 출처: 부산대학교 직무연수 안내 시트 · 실시간 연동</span>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const code = new URLSearchParams(location.search).get("code");
+
+    function fact(dt, dd, mono) {
+      if (!dd) return "";
+      return '<div class="fact"><dt>' + esc(dt) + '</dt><dd' + (mono ? ' class="mono"' : "") +
+        ">" + esc(dd) + "</dd></div>";
+    }
+    function listSection(title, text) {
+      const items = splitList(text);
+      if (!items.length) return "";
+      return '<div class="section"><h2>' + esc(title) + '</h2><ul class="checklist">' +
+        items.map((i) => "<li>" + esc(i) + "</li>").join("") + "</ul></div>";
+    }
+
+    function renderNotFound(msg) {
+      $("status").className = "status status--error";
+      $("status").innerHTML = esc(msg || "과정을 찾을 수 없습니다.") +
+        '<br><br><a class="tag" href="index.html">← 목록으로 돌아가기</a>';
+    }
+
+    function render(c) {
+      const cat = fieldColor(c["분야"]);
+      document.title = c["과정명"] + " · 2026 부산대 직무연수 안내";
+      const badge = c["이수구분"]
+        ? '<span class="badge ' + badgeClass(c["이수구분"]) + '">' + esc(c["이수구분"]) + "</span>"
+        : "";
+
+      const apply = c["신청링크"]
+        ? '<a class="apply-btn" href="' + esc(c["신청링크"]) + '" target="_blank" rel="noopener">신청 페이지로 이동 ↗</a>'
+        : "";
+
+      const html =
+        '<div class="detail__head" style="--cat:' + cat + '">' +
+          '<span class="detail__code mono">' + esc(c["과정코드"]) + "</span>" +
+          '<h1 class="detail__title">' + esc(c["과정명"]) + "</h1>" +
+          '<div class="tagrow">' + badge +
+            '<span class="tag tag--cat" style="--cat:' + cat + '">' + esc(c["분야"]) + "</span>" +
+            '<span class="tag">' + esc(c["대상"]) + "</span>" +
+            '<span class="tag">' + esc(c["교육방식"]) + "</span>" +
+          "</div>" +
+        "</div>" +
+        '<div class="detail__grid" style="--cat:' + cat + '">' +
+          "<div>" +
+            (c["상세소개"] ? '<div class="section"><h2>과정 소개</h2><p>' + esc(c["상세소개"]) + "</p></div>" : "") +
+            listSection("학습목표", c["학습목표"]) +
+            listSection("주요내용", c["주요내용"]) +
+          "</div>" +
+          '<aside><div class="factbox">' +
+            "<dl>" +
+              fact("교육시간", c["교육시간"], true) +
+              fact("정원", c["정원"], true) +
+              fact("교육기간", c["교육기간"], true) +
+              fact("신청기간", c["신청기간"], true) +
+              fact("담당부서", c["담당부서"]) +
+            "</dl>" +
+            apply +
+            (c["문의"] ? '<div class="contact">문의 · ' + esc(c["문의"]) + "</div>" : "") +
+          "</div></aside>" +
+        "</div>";
+
+      const box = $("detail");
+      box.innerHTML = html;
+      box.hidden = false;
+      $("status").style.display = "none";
+    }
+
+    async function init() {
+      if (!code) return renderNotFound("주소에 과정 코드가 없습니다.");
+      try {
+        const all = await loadCourses();
+        const c = all.find((x) => x["과정코드"] === code);
+        if (!c) return renderNotFound('"' + code + '" 과정을 찾을 수 없습니다.');
+        render(c);
+      } catch (err) {
+        renderNotFound("연수 정보를 불러오지 못했습니다. " + err.message);
+      }
+    }
+    init();
+  })();
+  </script>
+</body>
+</html>
